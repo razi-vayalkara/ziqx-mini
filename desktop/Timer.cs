@@ -68,7 +68,7 @@ class ZiqxMini
     {
         var github = (Button)widget.FindName("GitHub");
         github.Click += (s,e) => {
-            const string url = "https://github.com/razi-vayalkara/ziqz-mini";
+            const string url = "https://github.com/razi-vayalkara/ziqx-mini";
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
             catch (System.ComponentModel.Win32Exception) { MessageBox.Show(widget, url, "Could not open browser"); }
         };

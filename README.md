@@ -16,7 +16,7 @@ Run `./desktop/build.ps1` in PowerShell on Windows with the .NET 10 SDK. Share o
 
 Pushes to `main` and pull requests build and test the compact EXE without creating a release.
 
-1. Open [Build and promote Ziqx Mini](https://github.com/razi-vayalkara/ziqz-mini/actions/workflows/windows.yml) and choose **Run workflow**.
+1. Open [Build and promote Ziqx Mini](https://github.com/razi-vayalkara/ziqx-mini/actions/workflows/windows.yml) and choose **Run workflow**.
 2. Select `main` and enter an unused version such as `v1.0.0`.
 3. After the startup test passes, the workflow creates or fast-forwards `release` to the tested commit and attaches the same EXE to a draft with generated notes.
 4. Review the draft under **Releases** and select **Publish release** when ready.
