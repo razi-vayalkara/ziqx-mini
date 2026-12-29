@@ -27,7 +27,15 @@ partial class ZiqxMini
         if (location.origin !== 'https://workforce.ziqx.cc' || location.pathname !== '/me') return null;
         if (document.__miniRefreshing) return null;
         const items = document.querySelectorAll('[role=timer][aria-label=""Time worked today""]');
-        return items.length === 1 && items[0].checkVisibility() ? items[0].textContent.trim() : null;
+        if (items.length !== 1 || !items[0].checkVisibility()) return null;
+        const timer = items[0], time = timer.textContent.trim();
+        const section = timer.closest('section');
+        if (!section || time === '00:00:00') return time;
+        // A stopped clock can also mean a break. Only use today's timer card.
+        const lines = section.innerText.split(/\n/).map(s => s.trim());
+        const active = lines.some(s => /^(take a break|finish day|on (?:a )?break|resume|end break|back to work)\b/i.test(s));
+        const done = lines.some(s => /^(clocked out|checked out|day (?:finished|completed)|finished (?:for )?(?:the day|today)|done for today|start day|clock in$)\b/i.test(s));
+        return !active && done ? 'done:' + time : time;
     })()";
 
     const double EdgeGap = 8;
@@ -166,13 +174,14 @@ partial class ZiqxMini
             WindowStartupLocation = WindowStartupLocation.CenterScreen };
         page.Closing += (s,e) => { e.Cancel = true; page.Hide(); };
         // Keep Workforce loaded so opening Attendance never interrupts the clock.
+        var sync = new Resync();
         Window attendance = null;
         ((Button)widget.FindName("Attendance")).Click += async (s,e) => {
             if (attendance == null) {
                 var view = new WebView2 { CreationProperties = web.CreationProperties };
                 attendance = new Window { Title = "Ziqx Mini · Attendance", Icon = widget.Icon, Content = view, Width = 1000, Height = 720,
                     WindowStartupLocation = WindowStartupLocation.CenterScreen };
-                attendance.Closed += (sender,args) => { view.Dispose(); attendance = null; };
+                attendance.Closed += (sender,args) => { view.Dispose(); attendance = null; sync.Request(DateTime.UtcNow); };
                 attendance.Show();
                 try {
                     await view.EnsureCoreWebView2Async();
@@ -194,7 +203,6 @@ partial class ZiqxMini
         Microsoft.Web.WebView2.Core.CoreWebView2Frame timerFrame = null;
         DateTime fallback = DateTime.MaxValue;
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        var sync = new Resync();
         var refresh = (Button)widget.FindName("Sync");
         var normalIcon = refresh.Foreground;
         refresh.ToolTip = "Waiting for Workforce";
@@ -236,6 +244,7 @@ partial class ZiqxMini
             if (busy) return;
             busy = true;
             string value = null;
+            bool checkedOut = false;
             try {
                 bool reload = sync.Due(DateTime.UtcNow, !first || !page.IsVisible);
                 if (sync.Offline) { ShowPending(); return; }
@@ -264,10 +273,13 @@ partial class ZiqxMini
                     try {
                         var raw = await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromMilliseconds(750));
                         var candidate = raw?.Trim('"');
+                        bool done = candidate?.StartsWith("done:", StringComparison.Ordinal) == true;
+                        if (done) candidate = candidate[5..];
                         if (!TimeSpan.TryParseExact(candidate, @"hh\:mm\:ss", null, out _)) continue;
                         if (!frames.Contains(frame)) continue;
                         if (frames[0] != frame) { frames.Remove(frame); frames.Insert(0, frame); }
                         timerFrame = frame;
+                        checkedOut = done;
                         value = candidate;
                         break;
                     } catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
@@ -297,7 +309,7 @@ partial class ZiqxMini
             refresh.Foreground = normalIcon;
             refresh.ToolTip = "Sync now · " + lastSync.Text;
             caption.Foreground = normalColor;
-            caption.Text = estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8);
+            caption.Text = estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8, checkedOut);
             clock.Text = value;
             if (page.IsVisible) page.Hide();
             if (first) {

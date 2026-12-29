@@ -8,6 +8,8 @@ Save `ZiqxMini.exe` in a permanent folder and open it. The compact executable re
 
 Sign in to Workforce. The sign-in window hides after the first valid timer reading. Drag the six dots to move the widget and click the time to open Attendance. The subtitle alternates every five seconds between your selected daily goal and a local finish estimate while the timer advances. The estimate assumes you keep working without a break.
 
+At your goal, the subtitle shows **Goal completed**. After one full extra minute, it alternates every five seconds with your overtime. Once Workforce confirms checkout, **Done for today** takes priority, even if you finished early. Closing Attendance requests a background refresh. A stopped timer alone never counts as checkout.
+
 Click × to hide the widget in the system tray. Click the tray icon or press **Ctrl+Shift+Z** to show or hide it. Opening the app again brings back the existing widget. Right-click the tray icon to open Settings, view Attendance, or **Quit Ziqx Mini**.
 
 In Settings, choose **My work hours** to set the daily goal to **Employee (8 hours)** or **Intern (4 hours)**. The choice is saved locally and only affects the widget. Employee is the default.

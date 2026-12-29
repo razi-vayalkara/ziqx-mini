@@ -21,7 +21,7 @@ sealed class FinishEstimate
         return (display.TotalDays >= 1 ? previous : display).ToString(@"hh\:mm\:ss");
     }
 
-    public string Caption(TimeSpan worked, DateTime now, int hours)
+    public string Caption(TimeSpan worked, DateTime now, int hours, bool checkedOut)
     {
         lastReading = now;
         var elapsed = now - changed;
@@ -34,7 +34,16 @@ sealed class FinishEstimate
         }
         previous = worked;
         var goal = TimeSpan.FromHours(hours);
-        if (worked >= goal) return $"{hours}h goal reached";
+        if (checkedOut) {
+            moving = false;
+            return "Done for today";
+        }
+        if (worked >= goal) {
+            var extra = worked - goal;
+            if (extra.TotalMinutes < 1 || now.Second % 10 >= 5) return "Goal completed";
+            return extra.TotalHours < 1 ? $"+{extra.Minutes} min overtime"
+                : $"+{extra.Hours}h {extra.Minutes}m overtime";
+        }
         if (!moving || (int)(now - started).TotalSeconds % 10 < 5) return $"{hours}h daily goal";
         var finish = changed + (goal - worked);
         return "Finish by " + finish.ToString("h:mm tt", CultureInfo.InvariantCulture);
