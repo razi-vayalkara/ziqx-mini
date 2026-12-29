@@ -30,6 +30,15 @@ sealed class Resync
         } catch (Exception e) when (e is COMException || e is UnauthorizedAccessException) { }
     }
 
+    public bool CanRefresh(DateTime now) => synced && !Offline && (!pending || now >= lastReload.AddSeconds(15));
+
+    public void RequestNow(DateTime now)
+    {
+        if (!CanRefresh(now)) return;
+        requested = now;
+        lastReload = default;
+    }
+
     public void Request(DateTime now)
     {
         if (synced && requested == DateTime.MaxValue) requested = now.AddSeconds(2);

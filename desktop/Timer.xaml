@@ -36,15 +36,35 @@
       Data="M2,2 h0.01 M8,2 h0.01 M2,8 h0.01 M8,8 h0.01 M2,14 h0.01 M8,14 h0.01"/>
     </Border>
    </StackPanel>
-   <StackPanel Name="Display" Margin="35,0,35,2" VerticalAlignment="Center">
+   <StackPanel Name="Display" Margin="35,0,56,2" VerticalAlignment="Center">
     <Button Name="Attendance" Background="Transparent" Foreground="White" HorizontalAlignment="Left"
      ToolTip="Open Attendance" AutomationProperties.Name="Open Attendance">
      <TextBlock Name="Clock" FontSize="20" FontWeight="Medium" Typography.NumeralAlignment="Tabular">--:--:--</TextBlock>
     </Button>
     <TextBlock Name="Caption" FontSize="12" Foreground="#1ED760">Connecting…</TextBlock>
    </StackPanel>
-   <Ellipse Name="Offline" Visibility="Collapsed" Fill="#FFB44C" Width="7" Height="7"
-    HorizontalAlignment="Right" Margin="0,0,34,0" ToolTip="Offline · Last known reading"/>
+   <Button Name="Sync" Width="24" Height="26" HorizontalAlignment="Right" Margin="0,0,31,0"
+    Cursor="Hand" Foreground="#C8C8CA" Background="Transparent" ToolTip="Sync now" ToolTipService.ShowOnDisabled="True"
+    AutomationProperties.Name="Sync Workforce" IsEnabled="False">
+    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE72C;" RenderTransformOrigin="0.5,0.5">
+     <TextBlock.RenderTransform><RotateTransform/></TextBlock.RenderTransform>
+     <TextBlock.Style>
+      <Style TargetType="TextBlock">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Syncing">
+         <DataTrigger.EnterActions>
+          <BeginStoryboard Name="Spin"><Storyboard>
+           <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+            From="0" To="360" Duration="0:0:1.2" RepeatBehavior="Forever"/>
+          </Storyboard></BeginStoryboard>
+         </DataTrigger.EnterActions>
+         <DataTrigger.ExitActions><RemoveStoryboard BeginStoryboardName="Spin"/></DataTrigger.ExitActions>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </TextBlock.Style>
+    </TextBlock>
+   </Button>
    <Grid HorizontalAlignment="Right" Width="32" VerticalAlignment="Center">
     <Button Name="Settings" Foreground="#C8C8CA" Width="24" Height="22" Background="Transparent"
      ToolTip="Settings" AutomationProperties.Name="Settings" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE713;"/>

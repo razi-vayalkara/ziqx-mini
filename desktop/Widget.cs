@@ -98,7 +98,7 @@ partial class ZiqxMini
         void Resize(bool expanded) {
             bool mini = !expanded && compact.IsChecked == true;
             header.Height = mini ? 36 : 56;
-            widget.Width = mini ? 164 : 206;
+            widget.Width = mini ? 178 : 206;
             widget.Height = 2 + header.Height + (expanded ? options.Height : 0);
             caption.Visibility = close.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
             options.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;

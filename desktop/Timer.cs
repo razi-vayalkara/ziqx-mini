@@ -192,7 +192,9 @@ partial class ZiqxMini
         var frames = new System.Collections.Generic.List<Microsoft.Web.WebView2.Core.CoreWebView2Frame>();
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         var sync = new Resync();
-        var dot = (System.Windows.Shapes.Ellipse)widget.FindName("Offline");
+        var refresh = (Button)widget.FindName("Sync");
+        var normalIcon = refresh.Foreground;
+        refresh.ToolTip = "Waiting for Workforce";
         var lastSync = (TextBlock)widget.FindName("LastSync");
         var estimate = new FinishEstimate();
         var intern = (RadioButton)widget.FindName("Intern");
@@ -211,17 +213,19 @@ partial class ZiqxMini
         void ShowPending() {
             var now = DateTime.UtcNow;
             bool warn = sync.WarningDue(now);
-            dot.Visibility = Visibility.Visible;
-            dot.Fill = sync.Offline || warn ? System.Windows.Media.Brushes.Orange : System.Windows.Media.Brushes.LightSlateGray;
-            dot.ToolTip = sync.Offline ? "Offline · Last known reading" : "Refreshing Workforce · Time may be estimated";
+            refresh.IsEnabled = sync.CanRefresh(now);
+            refresh.Tag = sync.Offline || refresh.IsEnabled ? null : "Syncing";
+            refresh.Foreground = sync.Offline || warn ? System.Windows.Media.Brushes.Orange : normalColor;
+            refresh.ToolTip = sync.Offline ? "Offline · Last known reading" : "Refreshing Workforce · Time may be estimated";
+            if (refresh.IsEnabled) refresh.ToolTip = "Retry sync";
             clock.Text = estimate.DuringSync(DateTime.Now, sync.Offline);
             if (warn) {
                 caption.Foreground = System.Windows.Media.Brushes.Orange;
                 caption.Text = sync.Offline ? "Offline" : "Check Workforce";
-                dot.ToolTip = caption.Text + " · " + lastSync.Text;
+                refresh.ToolTip = caption.Text + " · " + lastSync.Text;
             } else if (first) caption.Text = "Connecting…";
         }
-        poll.Tick += async (s,e) => {
+        async void Poll(object sender, EventArgs args) {
             if (busy) return;
             busy = true;
             string value = null;
@@ -252,11 +256,19 @@ partial class ZiqxMini
             if (sync.NeedsReading) lastSync.Text = "Last synced · " + DateTime.Now.ToString("h:mm:ss tt");
             sync.Received(DateTime.UtcNow);
 
-            dot.Visibility = Visibility.Collapsed;
+            refresh.Tag = null;
+            refresh.IsEnabled = true;
+            refresh.Foreground = normalIcon;
+            refresh.ToolTip = "Sync now · " + lastSync.Text;
             caption.Foreground = normalColor;
             caption.Text = estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8);
             clock.Text = value;
             if (first) { first = false; page.Hide(); }
+        }
+        poll.Tick += Poll;
+        refresh.Click += (_,_) => {
+            sync.RequestNow(DateTime.UtcNow);
+            Poll(null, EventArgs.Empty);
         };
         bool initialized = false;
         widget.Loaded += async (s,e) => {
