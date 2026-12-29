@@ -12,7 +12,7 @@
     <DebugType>embedded</DebugType>
     <ApplicationIcon>ZiqxMini.ico</ApplicationIcon>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
-    <Version>1.0.6</Version>
+    <Version>1.0.7</Version>
     <AssemblyTitle>Ziqx Mini</AssemblyTitle>
     <Product>Ziqx Mini</Product>
     <Description>Unofficial Workforce widget</Description>

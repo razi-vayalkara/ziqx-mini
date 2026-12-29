@@ -18,7 +18,7 @@ Use the gear to change opacity (30–100%), toggle edge snapping, or enable comp
 
 Sign-in and position stay on each user's computer in `%LOCALAPPDATA%\ZiqxMini`. Existing installations reuse `%LOCALAPPDATA%\ZiqxTimer`.
 
-After the first valid reading, the widget checks the timer every second and refreshes the hidden Workforce page every 15 minutes, on wake or unlock, and when connectivity returns. The sync arrow spins while refreshing. If the timer was advancing, the widget estimates up to 15 seconds during an online refresh, then shows the last confirmed reading. Only Workforce readings count toward the goal. The widget retries every 30 seconds while online and shows a warning after one minute without a reading. It leaves the visible sign-in and Attendance windows alone.
+The widget reads today's Attendance timeline and seconds timer every second. It refreshes the hidden Workforce page every minute, on wake or unlock, and when connectivity returns. The sync arrow spins while refreshing. During active work, a local clock keeps ticking through refreshes and brief outages for up to 90 seconds after the last advancing reading. It stops on a reported break or checkout. The timeline helps detect session changes and recorded breaks, while the seconds timer supplies the exact total. Only Workforce readings count toward the goal. The widget retries every 30 seconds while online and shows a warning after one minute without a reading. It leaves the visible sign-in and Attendance windows alone.
 
 ## Updates
 

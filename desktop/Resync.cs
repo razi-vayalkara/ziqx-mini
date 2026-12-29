@@ -55,7 +55,7 @@ sealed class Resync
 
     public void Received(DateTime now)
     {
-        if (!synced || pending) next = now.AddMinutes(15);
+        if (!synced || pending) next = now.AddMinutes(1);
         synced = true;
         pending = false;
         missingSince = null;

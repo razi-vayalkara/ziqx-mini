@@ -23,20 +23,56 @@ partial class ZiqxMini
             if (link && link.href !== location.href) link.click();
         }, 200);
     })()";
-    const string Read = @"(() => {
-        if (location.origin !== 'https://workforce.ziqx.cc' || location.pathname !== '/me') return null;
-        if (document.__miniRefreshing) return null;
-        const items = document.querySelectorAll('[role=timer][aria-label=""Time worked today""]');
-        if (items.length !== 1 || !items[0].checkVisibility()) return null;
-        const timer = items[0], time = timer.textContent.trim();
-        const section = timer.closest('section');
-        if (!section || time === '00:00:00') return time;
-        // A stopped clock can also mean a break. Only use today's timer card.
-        const lines = section.innerText.split(/\n/).map(s => s.trim());
-        const active = lines.some(s => /^(take a break|finish day|on (?:a )?break|resume|end break|back to work)\b/i.test(s));
-        const done = lines.some(s => /^(clocked out|checked out|day (?:finished|completed)|finished (?:for )?(?:the day|today)|done for today|start day|clock in$)\b/i.test(s));
-        return !active && done ? 'done:' + time : time;
-    })()";
+    const string Read = """
+    (() => {
+        if (location.origin !== 'https://workforce.ziqx.cc' || location.pathname !== '/me' || document.__miniRefreshing) return null;
+        // Let the Attendance route mount before falling back to the dashboard.
+        if (location.hash !== '#attendance' && performance.now() < 4000) return null;
+        const timers = document.querySelectorAll('[role=timer][aria-label="Time worked today"]');
+        if (timers.length !== 1 || !timers[0].checkVisibility()) return null;
+        const timer = timers[0], section = timer.closest('section');
+        const time = timer.textContent.trim(), now = new Date();
+        const lines = (section?.innerText || '').split(/\n/).map(s => s.trim());
+        const has = re => lines.some(s => re.test(s));
+        const paused = has(/^(on (?:a )?break|resume|end break|back to work|break started)\b/i);
+        const done = has(/^(clocked out|checked out|day (?:finished|completed)|finished (?:for )?(?:the day|today)|done for today)\b/i);
+        const active = has(/^worked from .*[-\u2013\u2014]\s*now$/i) || has(/^(take a break|finish day|clocked in|checked in|working (?:from|since)|on the clock)\b/i);
+        const idle = has(/^(start day|clock in|check in)$/i);
+        const state = paused ? 'break' : done ? 'done' : active ? 'active' :
+            idle ? (time === '00:00:00' ? 'idle' : 'done') : 'unknown';
+
+        // Only today's card. A single "Worked from" span may include break bars.
+        const current = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds();
+        const seconds = s => s.split(':').reduce((h,m) => h*60 + Number(m),0)*60;
+        const spans = [], breaks = [];
+        const chart = section?.querySelector("[aria-label=\"Today's attendance timeline\"]");
+        const origin = chart?.querySelector('[aria-label^="Working from "]')?.ariaLabel?.match(/^Working from (\d{1,2}:\d\d)/i);
+        const labels = [...(chart?.querySelectorAll('[title],[aria-label]') || [])]
+            .map(n => n.title || n.ariaLabel).filter(s => /^break\b/i.test(s));
+        for (const line of new Set([...lines,...labels])) {
+            const m = /^(worked|working|clocked in|checked in|break)(?: from| since| at)?\s+([01]?\d:[0-5]\d|2[0-3]:[0-5]\d)(?:\s*(?:[-–—]|to)\s*(\d{1,2}:[0-5]\d|now))?$/i.exec(line);
+            if (!m) continue;
+            const pause = m[1].toLowerCase() === 'break';
+            const open = !m[3] || m[3].toLowerCase() === 'now';
+            if (open && !(pause ? paused : active && !paused && !done)) continue;
+            const from = seconds(m[2]), to = open ? current : seconds(m[3]);
+            if (from <= to && to < 86400) (pause ? breaks : spans).push([from,to]);
+        }
+        if (!spans.length && origin && state === 'active' && seconds(origin[1]) <= current)
+            spans.push([seconds(origin[1]),current]);
+        spans.sort((a,b) => a[0]-b[0]);
+        let total = 0, end = -1;
+        for (const [a,b] of spans) {
+            if (a < end) { total = null; break; }
+            total += b-a;
+            for (const [x,y] of breaks) total -= Math.max(0,Math.min(b,y)-Math.max(a,x));
+            end = b;
+        }
+        return {Time:time, State:state, SampledAt:now.getTime(),
+            Timeline:spans.length && total >= 0 ? total : null,
+            Start:spans[0]?.[0] ?? (origin ? seconds(origin[1]) : null)};
+    })()
+    """;
 
     const double EdgeGap = 8;
     static Rect WorkArea(Window widget)
@@ -207,7 +243,13 @@ partial class ZiqxMini
         var normalIcon = refresh.Foreground;
         refresh.ToolTip = "Waiting for Workforce";
         var lastSync = (TextBlock)widget.FindName("LastSync");
-        var estimate = new FinishEstimate();
+        var worked = new WorkClock();
+        var display = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        void Render() {
+            string text = worked.Display(Environment.TickCount64, DateTime.Now);
+            if (clock.Text != text) clock.Text = text;
+        }
+        display.Tick += (_,_) => Render();
         var intern = (RadioButton)widget.FindName("Intern");
         void RequestSync() => widget.Dispatcher.InvokeAsync(() => sync.Request(DateTime.UtcNow));
         void PowerChanged(object sender, PowerModeChangedEventArgs e) {
@@ -233,7 +275,7 @@ partial class ZiqxMini
             refresh.Foreground = sync.Offline || warn ? System.Windows.Media.Brushes.Orange : normalColor;
             refresh.ToolTip = sync.Offline ? "Offline · Last known reading" : "Refreshing Workforce · Time may be estimated";
             if (refresh.IsEnabled) refresh.ToolTip = "Retry sync";
-            clock.Text = estimate.DuringSync(DateTime.Now, sync.Offline);
+
             if (warn) {
                 caption.Foreground = System.Windows.Media.Brushes.Orange;
                 caption.Text = sync.Offline ? "Offline" : "Check Workforce";
@@ -243,14 +285,14 @@ partial class ZiqxMini
         async void Poll(object sender, EventArgs args) {
             if (busy) return;
             busy = true;
-            string value = null;
-            bool checkedOut = false;
+            WorkReading reading = null;
             try {
                 bool reload = sync.Due(DateTime.UtcNow, !first || !page.IsVisible);
                 if (sync.Offline) { ShowPending(); return; }
                 if (reload || (!first && DateTime.UtcNow >= fallback)) {
                     bool quick = reload && timerFrame != null && !first && fallback == DateTime.MaxValue;
                     fallback = DateTime.MaxValue;
+                    worked.Refreshing(Environment.TickCount64);
                     SetPolling(true);
                     ShowPending();
                     if (!first && !page.IsVisible) page.Show();
@@ -272,17 +314,14 @@ partial class ZiqxMini
                 foreach (var frame in frames.ToArray()) {
                     try {
                         var raw = await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromMilliseconds(750));
-                        var candidate = raw?.Trim('"');
-                        bool done = candidate?.StartsWith("done:", StringComparison.Ordinal) == true;
-                        if (done) candidate = candidate[5..];
-                        if (!TimeSpan.TryParseExact(candidate, @"hh\:mm\:ss", null, out _)) continue;
+                        var candidate = System.Text.Json.JsonSerializer.Deserialize<WorkReading>(raw);
+                        if (candidate == null) continue;
                         if (!frames.Contains(frame)) continue;
                         if (frames[0] != frame) { frames.Remove(frame); frames.Insert(0, frame); }
                         timerFrame = frame;
-                        checkedOut = done;
-                        value = candidate;
+                        reading = candidate;
                         break;
-                    } catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
+                    } catch (Exception ex) when (ex is System.Text.Json.JsonException or TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
                         // Frames can disappear during navigation. Keep checking the others.
                     }
                 }
@@ -293,7 +332,7 @@ partial class ZiqxMini
             finally { busy = false; }
             if (!poll.IsEnabled) return;
             if (sync.Manual && !sync.Offline) { Poll(null, EventArgs.Empty); return; }
-            if (sync.Offline || !TimeSpan.TryParseExact(value, @"hh\:mm\:ss", null, out var time)) {
+            if (sync.Offline || !worked.Accept(reading, Environment.TickCount64, DateTimeOffset.Now)) {
                 sync.Missing(DateTime.UtcNow);
                 if (sync.CanRefresh(DateTime.UtcNow)) SetPolling(false);
                 ShowPending();
@@ -309,8 +348,9 @@ partial class ZiqxMini
             refresh.Foreground = normalIcon;
             refresh.ToolTip = "Sync now · " + lastSync.Text;
             caption.Foreground = normalColor;
-            caption.Text = estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8, checkedOut);
-            clock.Text = value;
+            caption.Text = FinishEstimate.Caption(worked, DateTime.Now, intern.IsChecked == true ? 4 : 8);
+            Render();
+            if (!display.IsEnabled) display.Start();
             if (page.IsVisible) page.Hide();
             if (first) {
                 first = false;
@@ -346,6 +386,7 @@ partial class ZiqxMini
                     widget.Close();
                     return;
                 }
+                await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(OpenAttendance);
                 web.CoreWebView2.FrameCreated += (sender,args) => {
                     var frame = args.Frame;
                     frames.Add(frame);
@@ -375,6 +416,7 @@ partial class ZiqxMini
                 SystemEvents.SessionSwitch -= SessionChanged;
                 NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
             }
+            display.Stop();
             poll.Stop();
             attendance?.Close();
             web.Dispose();
