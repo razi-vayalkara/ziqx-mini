@@ -1,10 +1,14 @@
-name: Windows build
+name: Build and promote Ziqx Mini
 on:
   push:
     branches: [main]
-    tags: ['v*.*.*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Promote main to release and create a draft (example v1.0.0)'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -14,13 +18,21 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      - name: Validate promotion request
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/main' -or $env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw 'Choose main and enter a version like v1.0.0'
+          }
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Build standalone x64 app
+      - name: Build compact x64 app
         run: ./desktop/build.ps1
-      - name: Verify standalone startup
+      - name: Verify compact app startup
         run: |
           $app = Start-Process ./dist/ZiqxMini.exe -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
           if (!$app.WaitForExit(60000) -or $app.ExitCode -ne 0) { throw 'Startup test failed' }
@@ -30,19 +42,35 @@ jobs:
           path: dist/ZiqxMini.exe
           if-no-files-found: error
 
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  promote:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    concurrency: promote-release
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: ZiqxMini-win-x64
-      - name: Publish tagged release
+      - name: Fast-forward release and prepare draft
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-          gh release create "$GITHUB_REF_NAME" ZiqxMini.exe --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ziqx Mini $GITHUB_REF_NAME" --generate-notes
+          set -euo pipefail
+          test -s ZiqxMini.exe
+          if [[ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]]; then
+            echo "::error::Main has changed. Run the workflow again from main."
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$VERSION" || gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "::error::Version already exists. Choose a new version."
+            exit 1
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/release"
+          gh release create "$VERSION" ZiqxMini.exe --draft --target "$GITHUB_SHA" \
+            --title "Ziqx Mini $VERSION" --generate-notes

@@ -42,13 +42,9 @@
      ToolTip="Settings" AutomationProperties.Name="Settings" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE713;"/>
    </StackPanel>
   </Grid>
-  <Border Name="Options" Visibility="Collapsed" Height="82" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
+  <Border Name="Options" Visibility="Collapsed" Height="64" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
    <StackPanel>
-   <StackPanel Orientation="Horizontal" Height="40" Margin="0,3,0,0">
-    <Image Name="Logo" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
-    <TextBlock Text="Ziqx Mini" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14"/>
-   </StackPanel>
-   <CheckBox Height="34" Name="Startup" Cursor="Hand" Content="Start with Windows" Foreground="White" FontSize="13">
+   <CheckBox Height="38" Name="Startup" Cursor="Hand" Content="Start with Windows" Foreground="White" FontSize="13">
     <CheckBox.Template>
      <ControlTemplate TargetType="CheckBox">
       <Grid Background="Transparent">
@@ -67,6 +63,8 @@
      </ControlTemplate>
     </CheckBox.Template>
    </CheckBox>
+   <Button Name="GitHub" Background="Transparent" Foreground="#929297" FontSize="11" Height="21"
+    ToolTip="Open repository on GitHub" Content="razi-vayalkara/ziqx-mini"/>
    </StackPanel>
   </Border>
   </StackPanel>

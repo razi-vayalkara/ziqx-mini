@@ -66,6 +66,12 @@ class ZiqxMini
 
     static void SetupSettings(Window widget)
     {
+        var github = (Button)widget.FindName("GitHub");
+        github.Click += (s,e) => {
+            const string url = "https://github.com/razi-vayalkara/ziqz-mini";
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception) { MessageBox.Show(widget, url, "Could not open browser"); }
+        };
         var options = (Border)widget.FindName("Options");
         var startup = (CheckBox)widget.FindName("Startup");
         var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Ziqx Mini.lnk");
@@ -106,7 +112,6 @@ class ZiqxMini
             var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(icon,
                 System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
             widget.Icon = decoder.Frames[decoder.Frames.Count - 1];
-            ((Image)widget.FindName("Logo")).Source = widget.Icon;
         }
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var data = Path.Combine(local, "ZiqxMini");

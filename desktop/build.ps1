@@ -1,6 +1,8 @@
+param([switch]$IncludeRuntime)
 $ErrorActionPreference = 'Stop'
 $output = Join-Path (Split-Path $PSScriptRoot) 'dist'
-dotnet publish "$PSScriptRoot/ZiqxMini.csproj" -c Release -o $output @args
+$bundle = $IncludeRuntime.IsPresent.ToString().ToLowerInvariant()
+dotnet publish "$PSScriptRoot/ZiqxMini.csproj" -c Release -o $output "-p:SelfContained=$bundle" @args
 if ($LASTEXITCODE) { throw 'Publish failed' }
 # The WebView2 package copies its API documentation alongside the app.
 foreach ($name in 'Core','Wpf','WinForms') {
