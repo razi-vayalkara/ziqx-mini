@@ -14,6 +14,9 @@
       <Trigger Property="Name" Value="Uninstall">
        <Setter TargetName="ButtonSurface" Property="CornerRadius" Value="8"/>
       </Trigger>
+      <Trigger Property="Name" Value="Update">
+       <Setter TargetName="ButtonSurface" Property="CornerRadius" Value="8"/>
+      </Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
@@ -22,9 +25,9 @@
  </Window.Resources>
  <Border Background="#0D0D0E" BorderBrush="#252526" BorderThickness="1" CornerRadius="10">
   <StackPanel>
-  <Grid Height="56">
+  <Grid Name="Header" Height="56">
    <StackPanel HorizontalAlignment="Left" Width="32" VerticalAlignment="Center">
-    <Button Name="Exit" Width="24" Height="22" ToolTip="Exit timer" Background="Transparent" AutomationProperties.Name="Exit timer">
+    <Button Name="Exit" Width="24" Height="22" ToolTip="Hide in system tray" Background="Transparent" AutomationProperties.Name="Hide in system tray">
      <Path Stroke="#C6C6C6" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,1 L9,9 M1,9 L9,1"/>
     </Button>
     <Border Name="Grip" Width="24" Height="22" Background="Transparent" Cursor="SizeAll" ToolTip="Hold and drag to move">
@@ -33,22 +36,31 @@
       Data="M2,2 h0.01 M8,2 h0.01 M2,8 h0.01 M8,8 h0.01 M2,14 h0.01 M8,14 h0.01"/>
     </Border>
    </StackPanel>
-   <StackPanel Margin="35,0,35,2" VerticalAlignment="Center">
+   <StackPanel Name="Display" Margin="35,0,35,2" VerticalAlignment="Center">
     <Button Name="Attendance" Background="Transparent" Foreground="White" HorizontalAlignment="Left"
      ToolTip="Open Attendance" AutomationProperties.Name="Open Attendance">
      <TextBlock Name="Clock" FontSize="20" FontWeight="Medium" Typography.NumeralAlignment="Tabular">--:--:--</TextBlock>
     </Button>
     <TextBlock Name="Caption" FontSize="12" Foreground="#1ED760">Connecting…</TextBlock>
    </StackPanel>
-   <StackPanel HorizontalAlignment="Right" Width="32" VerticalAlignment="Center">
+   <Ellipse Name="Offline" Visibility="Collapsed" Fill="#FFB44C" Width="7" Height="7"
+    HorizontalAlignment="Right" Margin="0,0,34,0" ToolTip="Offline · Last known reading"/>
+   <Grid HorizontalAlignment="Right" Width="32" VerticalAlignment="Center">
     <Button Name="Settings" Foreground="#C8C8CA" Width="24" Height="22" Background="Transparent"
      ToolTip="Settings" AutomationProperties.Name="Settings" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE713;"/>
-   </StackPanel>
+    <Ellipse Name="UpdateDot" Visibility="Collapsed" Fill="#1ED760" Stroke="#0D0D0E" StrokeThickness="1.5"
+     Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,4,0" IsHitTestVisible="False"/>
+   </Grid>
   </Grid>
-  <Border Name="Options" Visibility="Collapsed" Height="96" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
+  <Border Name="Options" Visibility="Collapsed" Height="330" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
    <StackPanel>
-   <CheckBox Height="38" Name="Startup" Cursor="Hand" Content="Start with Windows" Foreground="White" FontSize="13">
-    <CheckBox.Template>
+   <StackPanel.Resources>
+    <Style TargetType="CheckBox">
+     <Setter Property="Height" Value="33"/>
+     <Setter Property="Cursor" Value="Hand"/>
+     <Setter Property="Foreground" Value="White"/>
+     <Setter Property="FontSize" Value="13"/>
+     <Setter Property="Template"><Setter.Value>
      <ControlTemplate TargetType="CheckBox">
       <Grid Background="Transparent">
        <ContentPresenter VerticalAlignment="Center"/>
@@ -64,8 +76,59 @@
        </Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
-    </CheckBox.Template>
-   </CheckBox>
+     </Setter.Value></Setter>
+    </Style>
+   </StackPanel.Resources>
+   <CheckBox Name="Startup" Content="Start with Windows" Margin="0,4,0,0"/>
+   <CheckBox Name="Compact" Content="Compact mode"/>
+   <CheckBox Name="Snap" Content="Snap to edges" IsChecked="True"/>
+   <Grid Height="21" Margin="0,6,0,0">
+    <TextBlock Text="Opacity" FontSize="13"/>
+    <TextBlock Name="Percent" Foreground="#B8B8BD" HorizontalAlignment="Right"/>
+   </Grid>
+   <Slider Name="OpacitySlider" Minimum="30" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True"
+    Height="23" AutomationProperties.Name="Widget opacity" Cursor="Hand" IsMoveToPointEnabled="True">
+    <Slider.Template>
+     <ControlTemplate TargetType="Slider">
+      <Grid Background="Transparent">
+       <Border Background="#36363A" Height="4" CornerRadius="2"/>
+       <Track Name="PART_Track">
+        <Track.DecreaseRepeatButton>
+         <RepeatButton Command="Slider.DecreaseLarge">
+          <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="4" Background="#1ED760" CornerRadius="2,0,0,2"/></ControlTemplate></RepeatButton.Template>
+         </RepeatButton>
+        </Track.DecreaseRepeatButton>
+        <Track.Thumb>
+         <Thumb Width="13">
+          <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="White" Height="13"/></ControlTemplate></Thumb.Template>
+         </Thumb>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton>
+         <RepeatButton Command="Slider.IncreaseLarge">
+          <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+         </RepeatButton>
+        </Track.IncreaseRepeatButton>
+       </Track>
+      </Grid>
+     </ControlTemplate>
+    </Slider.Template>
+   </Slider>
+   <Grid Height="25" Margin="0,4,0,0">
+    <TextBlock Text="Show / hide" Foreground="#BCBCC1"/>
+    <TextBlock Name="Shortcut" Text="Ctrl + Shift + Z" HorizontalAlignment="Right"/>
+   </Grid>
+   <TextBlock Name="LastSync" Height="22" FontSize="11" Foreground="#AAAAB0" Text="Last sync · Waiting"/>
+   <Border Height="1" Background="#29292A" Margin="0,0,0,8"/>
+   <Grid Height="23">
+    <TextBlock Name="VersionLabel" FontSize="11" Foreground="#AAAAB0"/>
+    <TextBlock Name="UpdateState" FontSize="11" Foreground="#42DB7F" HorizontalAlignment="Right"/>
+   </Grid>
+   <Button Name="Update" Background="#262629" Foreground="White" Height="29" Margin="0,0,0,6">
+    <StackPanel Orientation="Horizontal">
+     <TextBlock Name="UpdateIcon" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0" Text="&#xE72C;"/>
+     <TextBlock Name="UpdateLabel" FontWeight="SemiBold" FontSize="12" Text="Check for updates"/>
+    </StackPanel>
+   </Button>
    <Button Name="Uninstall" Background="#271819" Foreground="#FFABAB" FontSize="12" Height="27"
     Margin="0,0,0,5" Content="Uninstall Ziqx Mini…"/>
    <Button Name="GitHub" Background="Transparent" Foreground="#929297" FontSize="11" Height="21"

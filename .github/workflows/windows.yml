@@ -31,7 +31,18 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Build compact x64 app
-        run: ./desktop/build.ps1
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:RELEASE_VERSION) {
+            ./desktop/build.ps1 -ReleaseVersion $env:RELEASE_VERSION.Substring(1)
+            $info = (Get-Item ./dist/ZiqxMini.exe).VersionInfo
+            if ("v$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $env:RELEASE_VERSION) {
+              throw 'Packaged version does not match release'
+            }
+          } else {
+            ./desktop/build.ps1
+          }
       - name: Verify compact app startup
         run: |
           $app = Start-Process ./dist/ZiqxMini.exe -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru

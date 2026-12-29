@@ -5,14 +5,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Threading;
+using System.Net.NetworkInformation;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Wpf;
 
-[assembly: AssemblyTitle("Ziqx Mini")]
-[assembly: AssemblyProduct("Ziqx Mini")]
-[assembly: AssemblyDescription("Unofficial Workforce widget")]
-
 [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.17763")]
-class ZiqxMini
+partial class ZiqxMini
 {
     const string Url = "https://ziqx.cc/console?tab=workforce";
     const string OpenAttendance = @"(() => {
@@ -31,14 +29,28 @@ class ZiqxMini
         return items.length === 1 && items[0].checkVisibility() ? items[0].textContent.trim() : null;
     })()";
 
-    static void KeepVisible(Window widget)
+    const double EdgeGap = 8;
+    static Rect WorkArea(Window widget)
     {
         var source = System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(widget).Handle);
         var area = System.Windows.Forms.Screen.FromHandle(source.Handle).WorkingArea;
         var bounds = Rect.Transform(new Rect(area.X, area.Y, area.Width, area.Height),
             source.CompositionTarget.TransformFromDevice);
-        widget.Left = Math.Max(bounds.Left, Math.Min(widget.Left, bounds.Right - widget.Width));
-        widget.Top = Math.Max(bounds.Top, Math.Min(widget.Top, bounds.Bottom - widget.Height));
+        if (((CheckBox)widget.FindName("Snap")).IsChecked == true)
+            bounds.Inflate(-EdgeGap, -EdgeGap);
+        return bounds;
+    }
+
+    static void KeepVisible(Window widget, bool snap = false)
+    {
+        var bounds = WorkArea(widget);
+        double Clamp(double value, double min, double max) {
+            if (snap && value <= min + (12 - EdgeGap)) return min;
+            if (snap && value >= max - (12 - EdgeGap)) return max;
+            return Math.Max(min, Math.Min(value, max));
+        }
+        widget.Left = Clamp(widget.Left, bounds.Left, bounds.Right - widget.Width);
+        widget.Top = Clamp(widget.Top, bounds.Top, bounds.Bottom - widget.Height);
     }
 
     static void RestorePosition(Window widget, string file)
@@ -64,7 +76,7 @@ class ZiqxMini
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    static void SetupSettings(Window widget)
+    static void SetupSettings(Window widget, string position)
     {
         var github = (Button)widget.FindName("GitHub");
         github.Click += (s,e) => {
@@ -72,16 +84,11 @@ class ZiqxMini
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
             catch (System.ComponentModel.Win32Exception) { MessageBox.Show(widget, url, "Could not open browser"); }
         };
-        var options = (Border)widget.FindName("Options");
+
         var startup = (CheckBox)widget.FindName("Startup");
         var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Ziqx Mini.lnk");
-        ((Button)widget.FindName("Settings")).Click += (s,e) => {
-            bool expand = options.Visibility != Visibility.Visible;
-            startup.IsChecked = File.Exists(shortcut);
-            options.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
-            widget.Height += expand ? options.Height : -options.Height;
-            if (expand) KeepVisible(widget);
-        };
+        ((Button)widget.FindName("Settings")).Click += (s,e) => startup.IsChecked = File.Exists(shortcut);
+        SetupLayout(widget, position);
         startup.Click += (s,e) => {
             try {
                 if (startup.IsChecked == true) {
@@ -104,10 +111,21 @@ class ZiqxMini
     [STAThread]
     static void Main(string[] args)
     {
+        bool smoke = Array.IndexOf(args, "--smoke-test") >= 0;
+        string key = @"Local\ZiqxMini-" + System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        if (smoke) key += Guid.NewGuid();
+        using var show = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, key + "-show");
+        using var instance = new System.Threading.Mutex(false, key);
+        bool restarting = Guid.TryParseExact(Environment.GetEnvironmentVariable("ZIQX_UPDATE_ID"), "N", out _);
+        try {
+            if (!instance.WaitOne(restarting ? 15000 : 0)) { show.Set(); return; }
+        } catch (System.Threading.AbandonedMutexException) { }
+
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var widget = (Window)XamlReader.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Timer.xaml"));
         var caption = (TextBlock)widget.FindName("Caption");
         var clock = (TextBlock)widget.FindName("Clock");
+        var normalColor = caption.Foreground;
         using (var icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("ZiqxMini.ico")) {
             var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(icon,
                 System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
@@ -118,18 +136,15 @@ class ZiqxMini
         // Reuse the original WebView2 profile and position for existing installations.
         var legacy = Path.Combine(local, "ZiqxTimer");
         if (!Directory.Exists(data) && Directory.Exists(legacy)) data = legacy;
-        bool smoke = Array.IndexOf(args, "--smoke-test") >= 0;
+
         if (smoke) data = Path.Combine(Path.GetTempPath(), "ZiqxMiniTest-" + Guid.NewGuid());
         var position = Path.Combine(data, "position.txt");
         RestorePosition(widget, position);
         widget.SourceInitialized += (s,e) => KeepVisible(widget);
-        ((Border)widget.FindName("Grip")).MouseLeftButtonDown += (s,e) => {
-            widget.DragMove();
-            KeepVisible(widget);
-            SavePosition(widget, position);
-        };
-        ((Button)widget.FindName("Exit")).Click += (s,e) => widget.Close();
-        SetupSettings(widget);
+        if (!smoke) SetupTray(widget, show);
+        SetupSettings(widget, position);
+        if (!smoke) new Updates(widget);
+        _ = Updates.CleanBackup();
         Uninstall removal = null;
         ((Button)widget.FindName("Uninstall")).Click += (s,e) => {
             try {
@@ -176,26 +191,69 @@ class ZiqxMini
 
         var frames = new System.Collections.Generic.List<Microsoft.Web.WebView2.Core.CoreWebView2Frame>();
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        var sync = new Resync();
+        var offline = (FrameworkElement)widget.FindName("Offline");
+        var lastSync = (TextBlock)widget.FindName("LastSync");
+        var estimate = new FinishEstimate();
+        void RequestSync() => widget.Dispatcher.InvokeAsync(() => sync.Request(DateTime.UtcNow));
+        void PowerChanged(object sender, PowerModeChangedEventArgs e) {
+            if (e.Mode == PowerModes.Resume) RequestSync();
+        }
+        void SessionChanged(object sender, SessionSwitchEventArgs e) {
+            if (e.Reason == SessionSwitchReason.SessionUnlock) RequestSync();
+        }
+        void NetworkChanged(object sender, NetworkAvailabilityEventArgs e) {
+            widget.Dispatcher.InvokeAsync(() => sync.ConnectionChanged(e.IsAvailable, DateTime.UtcNow));
+        }
         bool busy = false, first = true;
         poll.Tick += async (s,e) => {
             if (busy) return;
             busy = true;
             string value = null;
             try {
+                bool reload = sync.Due(DateTime.UtcNow, !page.IsVisible);
+                offline.Visibility = sync.Offline ? Visibility.Visible : Visibility.Collapsed;
+                if (sync.Offline) {
+                    caption.Text = "Offline";
+                    caption.Foreground = System.Windows.Media.Brushes.Orange;
+                    estimate.Reset();
+                    return;
+                }
+                caption.Foreground = normalColor;
+                if (reload) {
+                    // Refresh only the hidden timer. Attendance has its own WebView.
+                    caption.Text = "Syncing…";
+                    estimate.Reset();
+                    if (web.Source == new Uri(Url)) web.Reload();
+                    else web.Source = new Uri(Url);
+                    frames.Clear();
+                    return;
+                }
                 foreach (var frame in frames.ToArray()) {
-                    value = (await frame.ExecuteScriptAsync(Read)).Trim('"');
+                    value = (await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromSeconds(5))).Trim('"');
                     if (value != "null") break;
                 }
             }
+            catch (TimeoutException) { sync.Request(DateTime.UtcNow); }
             catch (InvalidOperationException) { } catch (System.Runtime.InteropServices.COMException) { }
             finally { busy = false; }
+            if (!poll.IsEnabled) return;
+            if (sync.Offline) return;
             TimeSpan time;
             bool ok = TimeSpan.TryParseExact(value, @"hh\:mm\:ss", null, out time);
-            caption.Text = ok ? "Time worked  ·  8h goal" : "Waiting for Workforce";
+            if (ok) {
+                if (sync.NeedsReading) lastSync.Text = "Last synced · " + DateTime.Now.ToString("h:mm:ss tt");
+                sync.Received(DateTime.UtcNow);
+            } else estimate.Reset();
+            if (!ok && sync.Refreshing(DateTime.UtcNow)) return;
+            caption.Text = ok ? estimate.Caption(time, DateTime.Now) : "Waiting for Workforce";
             clock.Text = ok ? value : "--:--:--";
             if (ok && first) { first = false; page.Hide(); }
         };
+        bool initialized = false;
         widget.Loaded += async (s,e) => {
+            if (initialized) return;
+            initialized = true;
             bool autoStart = smoke || Array.IndexOf(args, "--startup") >= 0;
             if (autoStart) { page.ShowActivated = false; page.WindowState = WindowState.Minimized; }
             page.Show();
@@ -212,6 +270,9 @@ class ZiqxMini
                     frame.Destroyed += (source,ev) => frames.Remove(frame);
                 };
                 web.Source = new Uri(Url);
+                SystemEvents.PowerModeChanged += PowerChanged;
+                SystemEvents.SessionSwitch += SessionChanged;
+                NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
                 poll.Start();
                 if (autoStart) {
                     await System.Threading.Tasks.Task.Delay(15000);
@@ -223,8 +284,18 @@ class ZiqxMini
                 widget.Close();
             }
         };
-        widget.Closed += (s,e) => { poll.Stop(); attendance?.Close(); web.Dispose(); };
+        widget.Closed += (s,e) => {
+            if (poll.IsEnabled) {
+                SystemEvents.PowerModeChanged -= PowerChanged;
+                SystemEvents.SessionSwitch -= SessionChanged;
+                NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
+            }
+            poll.Stop();
+            attendance?.Close();
+            web.Dispose();
+        };
         app.Run(widget);
+        instance.ReleaseMutex();
         if (removal != null) {
             try { removal.Run(); }
             catch (Exception error) {

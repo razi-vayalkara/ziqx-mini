@@ -6,9 +6,21 @@ An unofficial always-on-top Workforce timer for x64 Windows. The app displays yo
 
 Save `ZiqxMini.exe` in a permanent folder and open it. The compact executable requires the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). No separate DLLs or open browser are required.
 
-Sign in to Workforce. The sign-in window hides after the first valid timer reading. Drag the six dots to move the widget, click the time to open Attendance, and click × to quit. The gear opens **Start with Windows**. If you move the EXE, turn startup off and on again to update its shortcut.
+Sign in to Workforce. The sign-in window hides after the first valid timer reading. Drag the six dots to move the widget and click the time to open Attendance. The subtitle alternates every five seconds between the eight-hour goal and a local finish estimate while the timer advances. The estimate assumes you keep working without a break.
+
+Click × to hide the widget in the system tray. Click the tray icon or press **Ctrl+Shift+Z** to show or hide it. Opening the app again brings back the existing widget. Right-click the tray icon to open Settings, view Attendance, or **Quit Ziqx Mini**.
+
+Use the gear to change opacity (30–100%), toggle edge snapping, or enable compact mode. Compact mode hides the subtitle and close button when Settings is closed. Drag within 12 logical pixels of a work area edge to snap into place with an 8-pixel inset at standard scaling. The amber dot indicates that Windows reports the connection is offline. Settings shows the time of the last successful Workforce refresh. If you move the EXE, turn **Start with Windows** off and on again to update its shortcut.
 
 Sign-in and position stay on each user's computer in `%LOCALAPPDATA%\ZiqxMini`. Existing installations reuse `%LOCALAPPDATA%\ZiqxTimer`.
+
+After the first valid reading, the widget checks the timer every second and refreshes the hidden Workforce page every five minutes, on wake or unlock, and when connectivity returns. During a refresh, **Syncing…** marks the last reading. If no fresh reading arrives within 15 seconds, the widget shows dashes and retries the refresh every 30 seconds. It leaves the visible sign-in and Attendance windows alone.
+
+## Updates
+
+Ziqx Mini checks GitHub for the latest published stable release at startup. A green dot on the gear means an update is available. Open Settings to check again or choose **Update and restart**. The app verifies the download size, GitHub SHA-256 checksum and file version before replacing the running EXE. Your sign-in, preferences and saved position stay in place.
+
+Updates require write access to the app folder. If you have multiple copies, update the one you use for startup. Versions released before the updater was added need one manual upgrade.
 
 ## Uninstall
 
