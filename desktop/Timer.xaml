@@ -1,0 +1,74 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ Title="Ziqx Mini" Width="206" Height="58" WindowStyle="None" ResizeMode="NoResize"
+ Topmost="True" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI"
+ Foreground="White" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border CornerRadius="22" Background="{TemplateBinding Background}">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <Border Background="#0D0D0E" BorderBrush="#252526" BorderThickness="1" CornerRadius="10">
+  <StackPanel>
+  <Grid Height="56">
+   <StackPanel HorizontalAlignment="Left" Width="32" VerticalAlignment="Center">
+    <Button Name="Exit" Width="24" Height="22" ToolTip="Exit timer" Background="Transparent" AutomationProperties.Name="Exit timer">
+     <Path Stroke="#C6C6C6" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,1 L9,9 M1,9 L9,1"/>
+    </Button>
+    <Border Name="Grip" Width="24" Height="22" Background="Transparent" Cursor="SizeAll" ToolTip="Hold and drag to move">
+     <Path Width="10" Height="16" Stroke="#A0A0A0" StrokeThickness="2.5"
+      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+      Data="M2,2 h0.01 M8,2 h0.01 M2,8 h0.01 M8,8 h0.01 M2,14 h0.01 M8,14 h0.01"/>
+    </Border>
+   </StackPanel>
+   <StackPanel Margin="35,0,35,2" VerticalAlignment="Center">
+    <Button Name="Attendance" Background="Transparent" Foreground="White" HorizontalAlignment="Left"
+     ToolTip="Open Attendance" AutomationProperties.Name="Open Attendance">
+     <TextBlock Name="Clock" FontSize="20" FontWeight="Medium" Typography.NumeralAlignment="Tabular">--:--:--</TextBlock>
+    </Button>
+    <TextBlock Name="Caption" FontSize="12" Foreground="#1ED760">Connecting…</TextBlock>
+   </StackPanel>
+   <StackPanel HorizontalAlignment="Right" Width="32" VerticalAlignment="Center">
+    <Button Name="Settings" Foreground="#C8C8CA" Width="24" Height="22" Background="Transparent"
+     ToolTip="Settings" AutomationProperties.Name="Settings" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE713;"/>
+   </StackPanel>
+  </Grid>
+  <Border Name="Options" Visibility="Collapsed" Height="82" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
+   <StackPanel>
+   <StackPanel Orientation="Horizontal" Height="40" Margin="0,3,0,0">
+    <Image Name="Logo" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <TextBlock Text="Ziqx Mini" Margin="9,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14"/>
+   </StackPanel>
+   <CheckBox Height="34" Name="Startup" Cursor="Hand" Content="Start with Windows" Foreground="White" FontSize="13">
+    <CheckBox.Template>
+     <ControlTemplate TargetType="CheckBox">
+      <Grid Background="Transparent">
+       <ContentPresenter VerticalAlignment="Center"/>
+       <Border Name="Track" Width="34" Height="20" CornerRadius="10" HorizontalAlignment="Right" Background="#555557">
+        <Ellipse Name="Thumb" Width="14" Height="14" Fill="White" Margin="3" HorizontalAlignment="Left"/>
+       </Border>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Track" Property="Background" Value="#1ED760"/>
+        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+        <Setter TargetName="Thumb" Property="Fill" Value="#0D0D0E"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </CheckBox.Template>
+   </CheckBox>
+   </StackPanel>
+  </Border>
+  </StackPanel>
+ </Border>
+</Window>

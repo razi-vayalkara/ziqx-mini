@@ -1,0 +1,6 @@
+desktop/app/
+desktop/bin/
+desktop/obj/
+dist/
+.vs/
+*.user
