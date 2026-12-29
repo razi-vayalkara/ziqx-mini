@@ -25,6 +25,7 @@ partial class ZiqxMini
     })()";
     const string Read = @"(() => {
         if (location.origin !== 'https://workforce.ziqx.cc' || location.pathname !== '/me') return null;
+        if (document.__miniRefreshing) return null;
         const items = document.querySelectorAll('[role=timer][aria-label=""Time worked today""]');
         return items.length === 1 && items[0].checkVisibility() ? items[0].textContent.trim() : null;
     })()";
@@ -190,6 +191,8 @@ partial class ZiqxMini
         };
 
         var frames = new System.Collections.Generic.List<Microsoft.Web.WebView2.Core.CoreWebView2Frame>();
+        Microsoft.Web.WebView2.Core.CoreWebView2Frame timerFrame = null;
+        DateTime fallback = DateTime.MaxValue;
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         var sync = new Resync();
         var refresh = (Button)widget.FindName("Sync");
@@ -210,6 +213,10 @@ partial class ZiqxMini
         }
         bool busy = false, first = true;
 
+        void SetPolling(bool fast) {
+            var interval = TimeSpan.FromMilliseconds(fast ? 250 : 1000);
+            if (poll.Interval != interval) poll.Interval = interval;
+        }
         void ShowPending() {
             var now = DateTime.UtcNow;
             bool warn = sync.WarningDue(now);
@@ -230,29 +237,58 @@ partial class ZiqxMini
             busy = true;
             string value = null;
             try {
-                bool reload = sync.Due(DateTime.UtcNow, !page.IsVisible);
+                bool reload = sync.Due(DateTime.UtcNow, !first || !page.IsVisible);
                 if (sync.Offline) { ShowPending(); return; }
-                if (reload) {
+                if (reload || (!first && DateTime.UtcNow >= fallback)) {
+                    bool quick = reload && timerFrame != null && !first && fallback == DateTime.MaxValue;
+                    fallback = DateTime.MaxValue;
+                    SetPolling(true);
                     ShowPending();
+                    if (!first && !page.IsVisible) page.Show();
+                    if (quick) {
+                        // Ignore the old document until navigation replaces it.
+                        fallback = DateTime.UtcNow.AddSeconds(6);
+                        await timerFrame.ExecuteScriptAsync(@"if (location.origin === 'https://workforce.ziqx.cc' && location.pathname === '/me') {
+                            document.__miniRefreshing = true;
+                            location.reload();
+                        }").WaitAsync(TimeSpan.FromSeconds(1));
+                        return;
+                    }
+                    timerFrame = null;
+                    frames.Clear();
                     if (web.Source == new Uri(Url)) web.Reload();
                     else web.Source = new Uri(Url);
-                    frames.Clear();
                     return;
                 }
                 foreach (var frame in frames.ToArray()) {
-                    value = (await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromSeconds(5))).Trim('"');
-                    if (value != "null") break;
+                    try {
+                        var raw = await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromMilliseconds(750));
+                        var candidate = raw?.Trim('"');
+                        if (!TimeSpan.TryParseExact(candidate, @"hh\:mm\:ss", null, out _)) continue;
+                        if (!frames.Contains(frame)) continue;
+                        if (frames[0] != frame) { frames.Remove(frame); frames.Insert(0, frame); }
+                        timerFrame = frame;
+                        value = candidate;
+                        break;
+                    } catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
+                        // Frames can disappear during navigation. Keep checking the others.
+                    }
                 }
             }
-            catch (TimeoutException) { sync.Request(DateTime.UtcNow); }
-            catch (InvalidOperationException) { } catch (System.Runtime.InteropServices.COMException) { }
+            catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
+                if (fallback != DateTime.MaxValue) fallback = DateTime.UtcNow;
+            }
             finally { busy = false; }
             if (!poll.IsEnabled) return;
+            if (sync.Manual && !sync.Offline) { Poll(null, EventArgs.Empty); return; }
             if (sync.Offline || !TimeSpan.TryParseExact(value, @"hh\:mm\:ss", null, out var time)) {
                 sync.Missing(DateTime.UtcNow);
+                if (sync.CanRefresh(DateTime.UtcNow)) SetPolling(false);
                 ShowPending();
                 return;
             }
+            fallback = DateTime.MaxValue;
+            SetPolling(false);
             if (sync.NeedsReading) lastSync.Text = "Last synced · " + DateTime.Now.ToString("h:mm:ss tt");
             sync.Received(DateTime.UtcNow);
 
@@ -263,12 +299,26 @@ partial class ZiqxMini
             caption.Foreground = normalColor;
             caption.Text = estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8);
             clock.Text = value;
-            if (first) { first = false; page.Hide(); }
+            if (page.IsVisible) page.Hide();
+            if (first) {
+                first = false;
+                // Workforce needs a rendered WebView during navigation.
+                page.ShowActivated = false;
+                page.ShowInTaskbar = false;
+                page.WindowStyle = WindowStyle.ToolWindow;
+                page.WindowStartupLocation = WindowStartupLocation.Manual;
+                page.Left = SystemParameters.VirtualScreenLeft - page.Width - 100;
+                page.WindowState = WindowState.Normal;
+            }
         }
         poll.Tick += Poll;
         refresh.Click += (_,_) => {
             sync.RequestNow(DateTime.UtcNow);
-            Poll(null, EventArgs.Empty);
+            if (busy) {
+                refresh.IsEnabled = false;
+                refresh.Tag = "Syncing";
+                SetPolling(true);
+            } else Poll(null, EventArgs.Empty);
         };
         bool initialized = false;
         widget.Loaded += async (s,e) => {
@@ -287,7 +337,10 @@ partial class ZiqxMini
                 web.CoreWebView2.FrameCreated += (sender,args) => {
                     var frame = args.Frame;
                     frames.Add(frame);
-                    frame.Destroyed += (source,ev) => frames.Remove(frame);
+                    frame.Destroyed += (source,ev) => {
+                        frames.Remove(frame);
+                        if (timerFrame == frame) timerFrame = null;
+                    };
                 };
                 web.Source = new Uri(Url);
                 SystemEvents.PowerModeChanged += PowerChanged;

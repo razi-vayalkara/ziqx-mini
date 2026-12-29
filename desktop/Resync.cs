@@ -8,6 +8,7 @@ sealed class Resync
     DateTime next = DateTime.MaxValue, requested = DateTime.MaxValue;
     DateTime lastReload, lastTick, nextNetworkCheck;
     bool synced, pending;
+    public bool Manual { get; private set; }
     bool? internet;
     public bool Offline => internet == false || !adapterAvailable;
     bool adapterAvailable = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
@@ -30,11 +31,12 @@ sealed class Resync
         } catch (Exception e) when (e is COMException || e is UnauthorizedAccessException) { }
     }
 
-    public bool CanRefresh(DateTime now) => synced && !Offline && (!pending || now >= lastReload.AddSeconds(15));
+    public bool CanRefresh(DateTime now) => !Offline && (!pending || now >= lastReload.AddSeconds(6));
 
     public void RequestNow(DateTime now)
     {
         if (!CanRefresh(now)) return;
+        Manual = true;
         requested = now;
         lastReload = default;
     }
@@ -83,7 +85,8 @@ sealed class Resync
                 internet = null;
             }
         }
-        if (!hidden || Offline || !synced || (now < next && now < requested)) return false;
+        if (Offline || (!Manual && (!hidden || !synced || (now < next && now < requested)))) return false;
+        Manual = false;
         if (now >= lastReload && now < lastReload.AddSeconds(10)) {
             requested = pending ? lastReload.AddSeconds(10) : DateTime.MaxValue;
             return false;
