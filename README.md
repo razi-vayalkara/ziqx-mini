@@ -12,11 +12,11 @@ Click × to hide the widget in the system tray. Click the tray icon or press **C
 
 In Settings, choose **My work hours** to set the daily goal to **Employee (8 hours)** or **Intern (4 hours)**. The choice is saved locally and only affects the widget. Employee is the default.
 
-Use the gear to change opacity (30–100%), toggle edge snapping, or enable compact mode. Compact mode hides the subtitle and close button when Settings is closed. Drag within 12 logical pixels of a work area edge to snap into place with an 8-pixel inset at standard scaling. The amber dot indicates that Windows reports the connection is offline. Settings shows the time of the last successful Workforce refresh. If you move the EXE, turn **Start with Windows** off and on again to update its shortcut.
+Use the gear to change opacity (30–100%), toggle edge snapping, or enable compact mode. Compact mode hides the subtitle and close button when Settings is closed. Drag within 12 logical pixels of a work area edge to snap into place with an 8-pixel inset at standard scaling. An amber dot signals offline status or a delayed sync. Settings shows the time of the last successful Workforce refresh. If you move the EXE, turn **Start with Windows** off and on again to update its shortcut.
 
 Sign-in and position stay on each user's computer in `%LOCALAPPDATA%\ZiqxMini`. Existing installations reuse `%LOCALAPPDATA%\ZiqxTimer`.
 
-After the first valid reading, the widget checks the timer every second and refreshes the hidden Workforce page every five minutes, on wake or unlock, and when connectivity returns. During a refresh, **Syncing…** marks the last reading. If no fresh reading arrives within 15 seconds, the widget shows dashes and retries the refresh every 30 seconds. It leaves the visible sign-in and Attendance windows alone.
+After the first valid reading, the widget checks the timer every second and refreshes the hidden Workforce page every 15 minutes, on wake or unlock, and when connectivity returns. A gray dot marks syncing. If the timer was advancing, the widget estimates up to 15 seconds during an online refresh, then shows the last confirmed reading. Only Workforce readings count toward the goal. The widget retries every 30 seconds while online and shows a warning after one minute without a reading. It leaves the visible sign-in and Attendance windows alone.
 
 ## Updates
 

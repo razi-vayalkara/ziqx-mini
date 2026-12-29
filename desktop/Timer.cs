@@ -192,7 +192,7 @@ partial class ZiqxMini
         var frames = new System.Collections.Generic.List<Microsoft.Web.WebView2.Core.CoreWebView2Frame>();
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         var sync = new Resync();
-        var offline = (FrameworkElement)widget.FindName("Offline");
+        var dot = (System.Windows.Shapes.Ellipse)widget.FindName("Offline");
         var lastSync = (TextBlock)widget.FindName("LastSync");
         var estimate = new FinishEstimate();
         var intern = (RadioButton)widget.FindName("Intern");
@@ -207,24 +207,29 @@ partial class ZiqxMini
             widget.Dispatcher.InvokeAsync(() => sync.ConnectionChanged(e.IsAvailable, DateTime.UtcNow));
         }
         bool busy = false, first = true;
+
+        void ShowPending() {
+            var now = DateTime.UtcNow;
+            bool warn = sync.WarningDue(now);
+            dot.Visibility = Visibility.Visible;
+            dot.Fill = sync.Offline || warn ? System.Windows.Media.Brushes.Orange : System.Windows.Media.Brushes.LightSlateGray;
+            dot.ToolTip = sync.Offline ? "Offline · Last known reading" : "Refreshing Workforce · Time may be estimated";
+            clock.Text = estimate.DuringSync(DateTime.Now, sync.Offline);
+            if (warn) {
+                caption.Foreground = System.Windows.Media.Brushes.Orange;
+                caption.Text = sync.Offline ? "Offline" : "Check Workforce";
+                dot.ToolTip = caption.Text + " · " + lastSync.Text;
+            } else if (first) caption.Text = "Connecting…";
+        }
         poll.Tick += async (s,e) => {
             if (busy) return;
             busy = true;
             string value = null;
             try {
                 bool reload = sync.Due(DateTime.UtcNow, !page.IsVisible);
-                offline.Visibility = sync.Offline ? Visibility.Visible : Visibility.Collapsed;
-                if (sync.Offline) {
-                    caption.Text = "Offline";
-                    caption.Foreground = System.Windows.Media.Brushes.Orange;
-                    estimate.Reset();
-                    return;
-                }
-                caption.Foreground = normalColor;
+                if (sync.Offline) { ShowPending(); return; }
                 if (reload) {
-                    // Refresh only the hidden timer. Attendance has its own WebView.
-                    caption.Text = "Syncing…";
-                    estimate.Reset();
+                    ShowPending();
                     if (web.Source == new Uri(Url)) web.Reload();
                     else web.Source = new Uri(Url);
                     frames.Clear();
@@ -239,17 +244,19 @@ partial class ZiqxMini
             catch (InvalidOperationException) { } catch (System.Runtime.InteropServices.COMException) { }
             finally { busy = false; }
             if (!poll.IsEnabled) return;
-            if (sync.Offline) return;
-            TimeSpan time;
-            bool ok = TimeSpan.TryParseExact(value, @"hh\:mm\:ss", null, out time);
-            if (ok) {
-                if (sync.NeedsReading) lastSync.Text = "Last synced · " + DateTime.Now.ToString("h:mm:ss tt");
-                sync.Received(DateTime.UtcNow);
-            } else estimate.Reset();
-            if (!ok && sync.Refreshing(DateTime.UtcNow)) return;
-            caption.Text = ok ? estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8) : "Waiting for Workforce";
-            clock.Text = ok ? value : "--:--:--";
-            if (ok && first) { first = false; page.Hide(); }
+            if (sync.Offline || !TimeSpan.TryParseExact(value, @"hh\:mm\:ss", null, out var time)) {
+                sync.Missing(DateTime.UtcNow);
+                ShowPending();
+                return;
+            }
+            if (sync.NeedsReading) lastSync.Text = "Last synced · " + DateTime.Now.ToString("h:mm:ss tt");
+            sync.Received(DateTime.UtcNow);
+
+            dot.Visibility = Visibility.Collapsed;
+            caption.Foreground = normalColor;
+            caption.Text = estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8);
+            clock.Text = value;
+            if (first) { first = false; page.Hide(); }
         };
         bool initialized = false;
         widget.Loaded += async (s,e) => {

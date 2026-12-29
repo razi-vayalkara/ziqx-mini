@@ -11,7 +11,14 @@ sealed class Resync
     bool? internet;
     public bool Offline => internet == false || !adapterAvailable;
     bool adapterAvailable = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable();
-    public bool NeedsReading => !synced || pending;
+    DateTime? missingSince;
+    public bool NeedsReading => !synced || pending || missingSince.HasValue;
+
+    public bool WarningDue(DateTime now)
+    {
+        missingSince ??= now;
+        return (now - missingSince.Value).TotalSeconds >= 60;
+    }
     readonly dynamic network;
 
     public Resync()
@@ -37,12 +44,15 @@ sealed class Resync
 
     public void Received(DateTime now)
     {
-        if (!synced || pending) next = now.AddMinutes(5);
+        if (!synced || pending) next = now.AddMinutes(15);
         synced = true;
         pending = false;
+        missingSince = null;
     }
 
-    public bool Refreshing(DateTime now) => pending && now < lastReload.AddSeconds(15);
+    public void Missing(DateTime now) {
+        if (synced && !pending && next > now.AddSeconds(30)) next = now.AddSeconds(30);
+    }
 
     public bool Due(DateTime now, bool hidden)
     {

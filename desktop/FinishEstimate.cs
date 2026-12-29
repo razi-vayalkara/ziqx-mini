@@ -8,10 +8,22 @@ sealed class FinishEstimate
     DateTime changed, started;
     bool moving;
 
-    public void Reset() { changed = default; moving = false; }
+    DateTime lastReading;
+
+    // Never feed a projected value back into goal or finish-time calculations.
+    public string DuringSync(DateTime now, bool offline)
+    {
+        if (lastReading == default || now.Date != lastReading.Date) return "--:--:--";
+        double age = (now - lastReading).TotalSeconds;
+        bool advancing = moving && (lastReading - changed).TotalSeconds <= 2;
+        int extra = !offline && advancing && age > 0 && age <= 15 ? (int)age : 0;
+        var display = previous + TimeSpan.FromSeconds(extra);
+        return (display.TotalDays >= 1 ? previous : display).ToString(@"hh\:mm\:ss");
+    }
 
     public string Caption(TimeSpan worked, DateTime now, int hours)
     {
+        lastReading = now;
         var elapsed = now - changed;
         if (changed == default || elapsed.TotalSeconds > 5 || elapsed < TimeSpan.Zero || worked < previous) {
             started = changed = now;
