@@ -130,6 +130,18 @@ class ZiqxMini
         };
         ((Button)widget.FindName("Exit")).Click += (s,e) => widget.Close();
         SetupSettings(widget);
+        Uninstall removal = null;
+        ((Button)widget.FindName("Uninstall")).Click += (s,e) => {
+            try {
+                var plan = new Uninstall(local, Environment.GetFolderPath(Environment.SpecialFolder.Startup), Environment.ProcessPath);
+                if (MessageBox.Show(widget, plan.Prompt, "Uninstall Ziqx Mini?", MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                removal = plan;
+                widget.Close();
+            } catch (Exception error) {
+                MessageBox.Show(widget, error.Message, "Cannot start uninstall");
+            }
+        };
 
         var web = new WebView2 { CreationProperties = new CoreWebView2CreationProperties {
             UserDataFolder = data
@@ -211,7 +223,13 @@ class ZiqxMini
                 widget.Close();
             }
         };
-        widget.Closed += (s,e) => { poll.Stop(); web.Dispose(); };
+        widget.Closed += (s,e) => { poll.Stop(); attendance?.Close(); web.Dispose(); };
         app.Run(widget);
+        if (removal != null) {
+            try { removal.Run(); }
+            catch (Exception error) {
+                MessageBox.Show("Close any other copies and retry.\n\n" + error.Message, "Uninstall incomplete");
+            }
+        }
     }
 }

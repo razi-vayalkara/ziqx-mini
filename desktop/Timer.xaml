@@ -7,10 +7,13 @@
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="Button">
-     <Border CornerRadius="22" Background="{TemplateBinding Background}">
+     <Border Name="ButtonSurface" CornerRadius="22" Background="{TemplateBinding Background}">
       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Border>
      <ControlTemplate.Triggers>
+      <Trigger Property="Name" Value="Uninstall">
+       <Setter TargetName="ButtonSurface" Property="CornerRadius" Value="8"/>
+      </Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
@@ -42,7 +45,7 @@
      ToolTip="Settings" AutomationProperties.Name="Settings" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE713;"/>
    </StackPanel>
   </Grid>
-  <Border Name="Options" Visibility="Collapsed" Height="64" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
+  <Border Name="Options" Visibility="Collapsed" Height="96" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="#29292A">
    <StackPanel>
    <CheckBox Height="38" Name="Startup" Cursor="Hand" Content="Start with Windows" Foreground="White" FontSize="13">
     <CheckBox.Template>
@@ -63,6 +66,8 @@
      </ControlTemplate>
     </CheckBox.Template>
    </CheckBox>
+   <Button Name="Uninstall" Background="#271819" Foreground="#FFABAB" FontSize="12" Height="27"
+    Margin="0,0,0,5" Content="Uninstall Ziqx Mini…"/>
    <Button Name="GitHub" Background="Transparent" Foreground="#929297" FontSize="11" Height="21"
     ToolTip="Open repository on GitHub" Content="razi-vayalkara/ziqx-mini"/>
    </StackPanel>

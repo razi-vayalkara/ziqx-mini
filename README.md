@@ -10,6 +10,10 @@ Sign in to Workforce. The sign-in window hides after the first valid timer readi
 
 Sign-in and position stay on each user's computer in `%LOCALAPPDATA%\ZiqxMini`. Existing installations reuse `%LOCALAPPDATA%\ZiqxTimer`.
 
+## Uninstall
+
+Close any other running copies. Open Settings, choose **Uninstall Ziqx Mini**, and review the paths before confirming. This removes the running EXE, any identical copy targeted by the startup shortcut, both current and legacy local profiles, and the startup shortcuts. It leaves your Workforce account, attendance records, shared runtimes, and unrelated files intact. Separately downloaded copies must be removed individually.
+
 ## Build and release
 
 Run `./desktop/build.ps1` in PowerShell on Windows with the .NET 10 SDK. Share only `dist\ZiqxMini.exe`. For a larger single EXE with .NET included, use `./desktop/build.ps1 -IncludeRuntime`. Both builds need WebView2. The app is unsigned.
