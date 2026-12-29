@@ -3,14 +3,14 @@ using System.Globalization;
 
 sealed class FinishEstimate
 {
-    static readonly TimeSpan Goal = TimeSpan.FromHours(8);
+
     TimeSpan previous;
     DateTime changed, started;
     bool moving;
 
     public void Reset() { changed = default; moving = false; }
 
-    public string Caption(TimeSpan worked, DateTime now)
+    public string Caption(TimeSpan worked, DateTime now, int hours)
     {
         var elapsed = now - changed;
         if (changed == default || elapsed.TotalSeconds > 5 || elapsed < TimeSpan.Zero || worked < previous) {
@@ -21,9 +21,10 @@ sealed class FinishEstimate
             changed = now;
         }
         previous = worked;
-        if (worked >= Goal) return "8h goal reached";
-        if (!moving || (int)(now - started).TotalSeconds % 10 < 5) return "Time worked  ?  8h goal";
-        var finish = changed + (Goal - worked);
+        var goal = TimeSpan.FromHours(hours);
+        if (worked >= goal) return $"{hours}h goal reached";
+        if (!moving || (int)(now - started).TotalSeconds % 10 < 5) return $"{hours}h daily goal";
+        var finish = changed + (goal - worked);
         return "Finish by " + finish.ToString("h:mm tt", CultureInfo.InvariantCulture);
     }
 }

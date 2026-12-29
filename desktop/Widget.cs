@@ -72,6 +72,8 @@ partial class ZiqxMini
     {
         string file = Path.Combine(Path.GetDirectoryName(position), "appearance.txt");
         var options = (Border)widget.FindName("Options");
+        var employee = (RadioButton)widget.FindName("Employee");
+        var intern = (RadioButton)widget.FindName("Intern");
         var compact = (CheckBox)widget.FindName("Compact");
         var snap = (CheckBox)widget.FindName("Snap");
         var opacity = (Slider)widget.FindName("OpacitySlider");
@@ -80,7 +82,8 @@ partial class ZiqxMini
         var caption = (TextBlock)widget.FindName("Caption");
         var close = (Button)widget.FindName("Exit");
         try {
-            if (File.Exists(file) && File.ReadAllLines(file) is [var small, var edges, var level]) {
+            if (File.Exists(file) && File.ReadAllLines(file) is [var small, var edges, var level, .. var extra]) {
+                if (extra is ["4"]) intern.IsChecked = true;
                 compact.IsChecked = small == "True";
                 snap.IsChecked = edges != "False";
                 if (int.TryParse(level, out int value)) opacity.Value = value;
@@ -89,7 +92,7 @@ partial class ZiqxMini
         void Save() {
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
-                File.WriteAllLines(file, new[] {compact.IsChecked.ToString(), snap.IsChecked.ToString(), ((int)opacity.Value).ToString()});
+                File.WriteAllLines(file, new[] {compact.IsChecked.ToString(), snap.IsChecked.ToString(), ((int)opacity.Value).ToString(), intern.IsChecked == true ? "4" : "8"});
             } catch (IOException) {} catch (UnauthorizedAccessException) {}
         }
         void Resize(bool expanded) {
@@ -106,6 +109,8 @@ partial class ZiqxMini
         }
         Resize(false);
         ApplyOpacity();
+        employee.Checked += (_,_) => Save();
+        intern.Checked += (_,_) => Save();
         compact.Click += (_,_) => Save();
         snap.Click += (_,_) => { KeepVisible(widget); Save(); };
         opacity.ValueChanged += (_,_) => { ApplyOpacity(); Save(); };

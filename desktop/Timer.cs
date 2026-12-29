@@ -195,6 +195,7 @@ partial class ZiqxMini
         var offline = (FrameworkElement)widget.FindName("Offline");
         var lastSync = (TextBlock)widget.FindName("LastSync");
         var estimate = new FinishEstimate();
+        var intern = (RadioButton)widget.FindName("Intern");
         void RequestSync() => widget.Dispatcher.InvokeAsync(() => sync.Request(DateTime.UtcNow));
         void PowerChanged(object sender, PowerModeChangedEventArgs e) {
             if (e.Mode == PowerModes.Resume) RequestSync();
@@ -246,7 +247,7 @@ partial class ZiqxMini
                 sync.Received(DateTime.UtcNow);
             } else estimate.Reset();
             if (!ok && sync.Refreshing(DateTime.UtcNow)) return;
-            caption.Text = ok ? estimate.Caption(time, DateTime.Now) : "Waiting for Workforce";
+            caption.Text = ok ? estimate.Caption(time, DateTime.Now, intern.IsChecked == true ? 4 : 8) : "Waiting for Workforce";
             clock.Text = ok ? value : "--:--:--";
             if (ok && first) { first = false; page.Hide(); }
         };
