@@ -22,6 +22,9 @@ sealed class WorkClock
     public bool NotStarted { get; private set; }
     public TimeSpan Confirmed { get; private set; }
 
+    // Schedule the next displayed second from the monotonic clock, without drift.
+    public int NextTick(long now) => 1000 - (int)(Math.Max(0, now - (OnBreak ? breakStart : anchor)) % 1000);
+
     public void Refreshing(long now) => refreshedAt = now;
 
     // Use elapsed time, not the number of dispatcher ticks. Cap unverified work.

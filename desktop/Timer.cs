@@ -270,17 +270,23 @@ partial class ZiqxMini
         refresh.ToolTip = "Waiting for Workforce";
         var lastSync = (TextBlock)widget.FindName("LastSync");
         var worked = new WorkClock();
-        var display = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        var display = new DispatcherTimer();
+        bool busy = false, first = true, resting = false, suspended = false;
+        var intern = (RadioButton)widget.FindName("Intern");
+        int GoalHours() => intern.IsChecked == true ? 4 : 8;
         void Render() {
-            string text = worked.Display(Environment.TickCount64, DateTime.Now);
+            long tick = Environment.TickCount64;
+            var now = DateTime.Now;
+            string text = worked.Display(tick, now);
             if (clock.Text != text) clock.Text = text;
-            if (worked.OnBreak && caption.Foreground == normalColor && text != "--:--:--") {
-                string label = worked.BreakCaption(Environment.TickCount64);
+            if (caption.Foreground == normalColor && text != "--:--:--") {
+                string label = FinishEstimate.Caption(worked, now, GoalHours());
                 if (caption.Text != label) caption.Text = label;
             }
+            display.Interval = TimeSpan.FromMilliseconds(worked.Running || worked.OnBreak
+                ? worked.NextTick(tick) : 1000);
         }
         display.Tick += (_,_) => Render();
-        var intern = (RadioButton)widget.FindName("Intern");
         void RequestSync() => widget.Dispatcher.InvokeAsync(() => sync.Request(DateTime.UtcNow));
         void PowerChanged(object sender, PowerModeChangedEventArgs e) {
             if (e.Mode == PowerModes.Resume) RequestSync();
@@ -291,7 +297,20 @@ partial class ZiqxMini
         void NetworkChanged(object sender, NetworkAvailabilityEventArgs e) {
             widget.Dispatcher.InvokeAsync(() => sync.ConnectionChanged(e.IsAvailable, DateTime.UtcNow));
         }
-        bool busy = false, first = true;
+        widget.IsVisibleChanged += (_,_) => {
+            if (!widget.IsVisible) display.Stop();
+            else if (!first) { Render(); display.Start(); }
+        };
+        // Keep reading live seconds near and beyond the goal for confirmed milestones.
+        bool CanRest() => worked.State != "unknown" && (!worked.Running ||
+            worked.At(Environment.TickCount64) < GoalHours() * 3600 - 65);
+        async System.Threading.Tasks.Task RestReader() {
+            resting = true;
+            try { suspended = await web.CoreWebView2.TrySuspendAsync(); }
+            catch (Exception ex) when (ex is InvalidOperationException or NotImplementedException or System.Runtime.InteropServices.COMException) {
+                // Older runtimes can still skip redundant script reads.
+            }
+        }
 
         void SetPolling(bool fast) {
             var interval = TimeSpan.FromMilliseconds(fast ? 250 : 1000);
@@ -320,6 +339,11 @@ partial class ZiqxMini
             try {
                 bool reload = sync.Due(DateTime.UtcNow, !first || !page.IsVisible);
                 if (sync.Offline) { ShowPending(); return; }
+                if (resting && (reload || sync.NeedsReading || !CanRest())) {
+                    resting = false;
+                    if (suspended) web.CoreWebView2.Resume();
+                    suspended = false;
+                }
                 if (reload || (!first && DateTime.UtcNow >= fallback)) {
                     bool quick = reload && timerFrame != null && !first && fallback == DateTime.MaxValue;
                     fallback = DateTime.MaxValue;
@@ -342,9 +366,11 @@ partial class ZiqxMini
                     else web.Source = new Uri(Url);
                     return;
                 }
+                if (resting && visibleFrames.Count == 0) return;
                 // Capture transitions in the separate Attendance window. Its page
                 // can stay open and stale, so keep the background reader authoritative.
                 foreach (var source in new[] { visibleFrames, frames }) {
+                  if (resting && source == frames) break;
                   foreach (var frame in source.ToArray()) {
                     try {
                         var raw = await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromMilliseconds(750));
@@ -369,6 +395,7 @@ partial class ZiqxMini
                   }
                   if (reading != null) break;
                 }
+                if (resting && reading == null) return;
             }
             catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
                 if (fallback != DateTime.MaxValue) fallback = DateTime.UtcNow;
@@ -393,9 +420,7 @@ partial class ZiqxMini
             refresh.Foreground = normalIcon;
             refresh.ToolTip = "Sync now · " + lastSync.Text;
             caption.Foreground = normalColor;
-            caption.Text = FinishEstimate.Caption(worked, DateTime.Now, intern.IsChecked == true ? 4 : 8);
-            Render();
-            if (!display.IsEnabled) display.Start();
+            if (widget.IsVisible) { Render(); display.Start(); }
             if (page.IsVisible) page.Hide();
             if (first) {
                 first = false;
@@ -406,6 +431,11 @@ partial class ZiqxMini
                 page.WindowStartupLocation = WindowStartupLocation.Manual;
                 page.Left = SystemParameters.VirtualScreenLeft - page.Width - 100;
                 page.WindowState = WindowState.Normal;
+            }
+            if (!resting && !changedInAttendance && CanRest()) {
+                busy = true;
+                try { await RestReader(); }
+                finally { busy = false; }
             }
         }
         poll.Tick += Poll;
