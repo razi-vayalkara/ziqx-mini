@@ -11,6 +11,7 @@ sealed class WorkClock
     DateTime day;
     public bool Running { get; private set; }
     public bool Done { get; private set; }
+    public bool NotStarted { get; private set; }
     public TimeSpan Confirmed { get; private set; }
 
     public void Refreshing(long now) => refreshedAt = now;
@@ -62,6 +63,7 @@ sealed class WorkClock
         Confirmed = time;
         Running = running;
         Done = r.State == "done";
+        NotStarted = r.State == "idle" && time == TimeSpan.Zero;
         return true;
     }
 }
