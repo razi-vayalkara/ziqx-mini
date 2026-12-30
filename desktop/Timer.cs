@@ -34,7 +34,7 @@ partial class ZiqxMini
         const time = timer.textContent.trim(), now = new Date();
         const lines = (section?.innerText || '').split(/\n/).map(s => s.trim());
         const has = re => lines.some(s => re.test(s));
-        const paused = has(/^(on (?:a )?break|resume|end break|back to work|break started)\b/i);
+        const paused = has(/^(on (?:a )?break|resume|end break|return to work|back to work|break started|break since)\b/i);
         const done = has(/^(clocked out|checked out|day (?:finished|completed)|finished (?:for )?(?:the day|today)|done for today)\b/i);
         const active = has(/^worked from .*[-\u2013\u2014]\s*now$/i) || has(/^(take a break|finish day|clocked in|checked in|working (?:from|since)|on the clock)\b/i);
         const idle = has(/^(start day|clock in|check in)$/i);
@@ -68,7 +68,20 @@ partial class ZiqxMini
             for (const [x,y] of breaks) total -= Math.max(0,Math.min(b,y)-Math.max(a,x));
             end = b;
         }
-        return {Time:time, State:state, SampledAt:now.getTime(),
+        let breakSeconds = null;
+        if (paused) {
+            const timer = section.querySelector('[role=timer][aria-label*="break" i]');
+            const elapsed = timer?.textContent.trim() || lines.find(l => /^on (?:a )?break\s*[·:–-]?\s*\d+:\d\d/i.test(l));
+            const duration = elapsed?.match(/(?:^|\s)(\d{1,2}:\d{2}(?::\d{2})?)$/);
+            const since = [...lines,...labels].join('\n').match(/break (?:started (?:at )?|since |from |at )(\d{1,2}):(\d{2})(?::(\d{2}))?[ \t]*(am|pm)?(?=[ \t]*(?:$|\n|·|[-–—]\s*now))/i);
+            if (duration) breakSeconds = duration[1].split(':').reduce((n,v)=>60*n+Number(v),0);
+            else if (since) {
+                const hour = since[4] ? Number(since[1])%12 + (/pm/i.test(since[4]) ? 12 : 0) : Number(since[1]);
+                const start = hour*3600 + Number(since[2])*60 + Number(since[3] || 0);
+                if (start <= current) breakSeconds = current-start;
+            }
+        }
+        return {BreakSeconds:breakSeconds, Time:time, State:state, SampledAt:now.getTime(),
             Timeline:spans.length && total >= 0 ? total : null,
             Start:spans[0]?.[0] ?? (origin ? seconds(origin[1]) : null)};
     })()
@@ -211,16 +224,29 @@ partial class ZiqxMini
         page.Closing += (s,e) => { e.Cancel = true; page.Hide(); };
         // Keep Workforce loaded so opening Attendance never interrupts the clock.
         var sync = new Resync();
+        var visibleFrames = new System.Collections.Generic.List<Microsoft.Web.WebView2.Core.CoreWebView2Frame>();
+        string visibleState = null;
         Window attendance = null;
         ((Button)widget.FindName("Attendance")).Click += async (s,e) => {
             if (attendance == null) {
                 var view = new WebView2 { CreationProperties = web.CreationProperties };
                 attendance = new Window { Title = "Ziqx Mini · Attendance", Icon = widget.Icon, Content = view, Width = 1000, Height = 720,
                     WindowStartupLocation = WindowStartupLocation.CenterScreen };
-                attendance.Closed += (sender,args) => { view.Dispose(); attendance = null; sync.Request(DateTime.UtcNow); };
+                attendance.Closed += (sender,args) => {
+                    visibleFrames.Clear();
+                    visibleState = null;
+                    view.Dispose();
+                    attendance = null;
+                    sync.RequestNow(DateTime.UtcNow);
+                };
                 attendance.Show();
                 try {
                     await view.EnsureCoreWebView2Async();
+                    view.CoreWebView2.FrameCreated += (_,args) => {
+                        var frame = args.Frame;
+                        visibleFrames.Add(frame);
+                        frame.Destroyed += (_,_) => visibleFrames.Remove(frame);
+                    };
                     await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(OpenAttendance);
                     view.Source = new Uri(Url);
                 } catch (Exception error) {
@@ -248,6 +274,10 @@ partial class ZiqxMini
         void Render() {
             string text = worked.Display(Environment.TickCount64, DateTime.Now);
             if (clock.Text != text) clock.Text = text;
+            if (worked.OnBreak && caption.Foreground == normalColor && text != "--:--:--") {
+                string label = worked.BreakCaption(Environment.TickCount64);
+                if (caption.Text != label) caption.Text = label;
+            }
         }
         display.Tick += (_,_) => Render();
         var intern = (RadioButton)widget.FindName("Intern");
@@ -286,6 +316,7 @@ partial class ZiqxMini
             if (busy) return;
             busy = true;
             WorkReading reading = null;
+            bool changedInAttendance = false;
             try {
                 bool reload = sync.Due(DateTime.UtcNow, !first || !page.IsVisible);
                 if (sync.Offline) { ShowPending(); return; }
@@ -311,12 +342,23 @@ partial class ZiqxMini
                     else web.Source = new Uri(Url);
                     return;
                 }
-                foreach (var frame in frames.ToArray()) {
+                // Capture transitions in the separate Attendance window. Its page
+                // can stay open and stale, so keep the background reader authoritative.
+                foreach (var source in new[] { visibleFrames, frames }) {
+                  foreach (var frame in source.ToArray()) {
                     try {
                         var raw = await frame.ExecuteScriptAsync(Read).WaitAsync(TimeSpan.FromMilliseconds(750));
                         var candidate = System.Text.Json.JsonSerializer.Deserialize<WorkReading>(raw);
                         if (candidate == null) continue;
-                        if (!frames.Contains(frame)) continue;
+                        if (!source.Contains(frame)) continue;
+                        if (source == visibleFrames) {
+                            if (candidate.State == "unknown" || candidate.State == visibleState) break;
+                            visibleState = candidate.State;
+                            if (first || worked.State == visibleState) break;
+                            changedInAttendance = true;
+                            reading = candidate;
+                            break;
+                        }
                         if (frames[0] != frame) { frames.Remove(frame); frames.Insert(0, frame); }
                         timerFrame = frame;
                         reading = candidate;
@@ -324,6 +366,8 @@ partial class ZiqxMini
                     } catch (Exception ex) when (ex is System.Text.Json.JsonException or TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
                         // Frames can disappear during navigation. Keep checking the others.
                     }
+                  }
+                  if (reading != null) break;
                 }
             }
             catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
@@ -341,7 +385,8 @@ partial class ZiqxMini
             fallback = DateTime.MaxValue;
             SetPolling(false);
             if (sync.NeedsReading) lastSync.Text = "Last synced · " + DateTime.Now.ToString("h:mm:ss tt");
-            sync.Received(DateTime.UtcNow);
+            sync.Received(DateTime.UtcNow, worked.NotStarted || worked.OnBreak);
+            if (changedInAttendance) sync.RequestNow(DateTime.UtcNow);
 
             refresh.Tag = null;
             refresh.IsEnabled = true;

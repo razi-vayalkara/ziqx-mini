@@ -1,7 +1,7 @@
 using System;
 
 // SampledAt is captured in the page, before WebView2 delivers the result.
-sealed record WorkReading(string Time, string State, double SampledAt, int? Timeline, int? Start);
+sealed record WorkReading(string Time, string State, double SampledAt, int? Timeline, int? Start, int? BreakSeconds = null);
 
 sealed class WorkClock
 {
@@ -9,6 +9,14 @@ sealed class WorkClock
     int seconds, tolerance = 1;
     int? start, previousTimeline;
     DateTime day;
+    long breakStart;
+    int? reportedBreak;
+    public string State { get; private set; }
+    public bool OnBreak => State == "break";
+    public string BreakCaption(long now) {
+        var elapsed = TimeSpan.FromMilliseconds(Math.Max(0, now - breakStart));
+        return "On break · " + elapsed.ToString(elapsed.TotalHours >= 1 ? @"h\:mm\:ss" : @"mm\:ss");
+    }
     public bool Running { get; private set; }
     public bool Done { get; private set; }
     public bool NotStarted { get; private set; }
@@ -61,6 +69,15 @@ sealed class WorkClock
         start = r.Start;
         previousTimeline = r.Timeline;
         Confirmed = time;
+        if (r.State == "break") {
+            if (!sameDay || !OnBreak) { breakStart = sampled; reportedBreak = null; }
+            if (r.BreakSeconds is >= 0 and < 86400 && r.BreakSeconds != reportedBreak) {
+                reportedBreak = r.BreakSeconds;
+                long reported = sampled - r.BreakSeconds.Value * 1000L;
+                if (Math.Abs(reported - breakStart) > 1500) breakStart = reported;
+            }
+        }
+        State = r.State;
         Running = running;
         Done = r.State == "done";
         NotStarted = r.State == "idle" && time == TimeSpan.Zero;

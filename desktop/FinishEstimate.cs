@@ -7,6 +7,7 @@ static class FinishEstimate
     {
         var worked = clock.Confirmed;
         var goal = TimeSpan.FromHours(hours);
+        if (clock.OnBreak) return clock.BreakCaption(Environment.TickCount64);
         if (clock.NotStarted) return "Check in now";
         if (clock.Done) return "Done for today";
         if (worked >= goal) {
